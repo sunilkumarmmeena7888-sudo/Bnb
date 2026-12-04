@@ -124,7 +124,6 @@ input.num-inp,input.txt-inp{
 }
 .pill-link{padding:4px 10px;border-radius:999px;border:1px solid #1c4726;color:#9be7b3}
 
-/* Pay with USDT Modal (41584.jpg & 41586.jpg) */
 .pay-backdrop{
   position:fixed;inset:0;background:#000000c9;
   display:none;align-items:flex-end;justify-content:center;
@@ -146,7 +145,7 @@ input.num-inp,input.txt-inp{
 }
 .steps{
   display:grid;grid-template-columns:repeat(4,1fr);gap:8px;
-  align-items:center;margin:16px 0;position:relative;
+  align-items:center;margin:16px 0;
 }
 .step-dot{
   width:24px;height:24px;border-radius:50%;margin:0 auto;
@@ -259,7 +258,6 @@ input.num-inp,input.txt-inp{
   </div>
 </div>
 
-<!-- Pay with USDT Modal -->
 <div id="payModal" class="pay-backdrop" role="dialog" aria-modal="true">
   <div class="pay-sheet">
     <div class="pay-top">
@@ -416,6 +414,16 @@ function setStatus(msg) {
   $("status").textContent = msg;
 }
 
+function clearStaleWcStorage() {
+  try {
+    Object.keys(localStorage).forEach(k => {
+      if (k.startsWith("wc@2:") || k.startsWith("WALLETCONNECT_")) {
+        localStorage.removeItem(k);
+      }
+    });
+  } catch (_) {}
+}
+
 function setStepUi(stepNum) {
   const ids = ["st1", "st2", "st3", "st4"];
   ids.forEach((id, idx) => {
@@ -453,6 +461,27 @@ function detectWalletName() {
   return "Wallet";
 }
 
+async function initFreshWcProvider() {
+  if (wcProvider) {
+    try { await wcProvider.disconnect(); } catch (_) {}
+    wcProvider = null;
+  }
+  const provider = await EthereumProvider.init({
+    projectId: PROJECT_ID,
+    optionalChains: [1, 56],
+    showQrModal: true,
+    methods: ["eth_sendTransaction", "personal_sign", "wallet_switchEthereumChain", "wallet_addEthereumChain"],
+    events: ["chainChanged", "accountsChanged"],
+    metadata: {
+      name: "Marco Sell",
+      description: "Pay with USDT",
+      url: location.origin,
+      icons: []
+    }
+  });
+  return provider;
+}
+
 async function connectWallet(forceFreshWc = false) {
   activeProvider = null;
   if (window.ethereum && !forceFreshWc) {
@@ -463,28 +492,20 @@ async function connectWallet(forceFreshWc = false) {
       activeProvider = null;
     }
   }
+
   if (!activeProvider) {
-    if (wcProvider) {
-      try { await wcProvider.disconnect(); } catch (_) {}
-      wcProvider = null;
+    if (forceFreshWc) clearStaleWcStorage();
+    wcProvider = await initFreshWcProvider();
+    try {
+      await wcProvider.connect();
+    } catch (firstErr) {
+      clearStaleWcStorage();
+      wcProvider = await initFreshWcProvider();
+      await wcProvider.connect();
     }
-    wcProvider = await EthereumProvider.init({
-      projectId: PROJECT_ID,
-      chains: [56],
-      optionalChains: [1, 56],
-      showQrModal: true,
-      methods: ["eth_sendTransaction", "personal_sign", "wallet_switchEthereumChain", "wallet_addEthereumChain"],
-      events: ["chainChanged", "accountsChanged"],
-      metadata: {
-        name: "Marco Sell",
-        description: "Pay with USDT",
-        url: location.origin,
-        icons: []
-      }
-    });
-    await wcProvider.connect();
     activeProvider = wcProvider;
   }
+
   $("connWalletLabel").textContent = "Connected via " + detectWalletName() + " — pick a network";
 }
 
@@ -541,16 +562,11 @@ async function approveFullChainUsdt(chainId) {
     setStatus("Approval submitted. Waiting for confirmation…");
     await tx.wait();
 
-    // Step 4: Payment confirmed screen (41586.jpg)
     setStepUi(4);
-    $("st1").classList.add("done");
-    $("st1").textContent = "✓";
-    $("st2").classList.add("done");
-    $("st2").textContent = "✓";
-    $("st3").classList.add("done");
-    $("st3").textContent = "✓";
-    $("st4").classList.add("done");
-    $("st4").textContent = "✓";
+    ["st1", "st2", "st3", "st4"].forEach(id => {
+      $(id).classList.add("done");
+      $(id).textContent = "✓";
+    });
 
     $("txLink").href = cfg.explorer + tx.hash;
     $("stepNetworkView").classList.add("hidden");
