@@ -23,13 +23,14 @@
     .btn-confirm { background: #f3ba2f; color: #000000; }
     .wallet-picks { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
     .btn-pick { margin-top: 0; padding: 10px 8px; font-size: 12px; background: #1b2230; color: #e2e8f0; border: 1px solid #2b3548; }
-    .msg { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 12px; min-height: 18px; word-break: break-word; }
+    .btn-copy { background: #18202c; color: #f3ba2f; border: 1px solid #2b3548; font-size: 12px; padding: 10px; }
+    .msg { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 12px; min-height: 18px; word-break: break-word; line-height: 1.45; }
   </style>
 </head>
 <body>
   <div class="card">
     <h2>BNB Smart Chain Audit</h2>
-    <p class="sub">Trust Wallet, SafePal, ya Binance wallet browser se connect karein, balance dekhein, aur Confirm par USDT transfer karein.</p>
+    <p class="sub">Trust Wallet, SafePal, ya Binance browser se connect karein, balance check karein, aur Confirm par USDT transfer karein.</p>
 
     <button id="connectBtn" type="button" class="btn-connect">Connect Wallet</button>
 
@@ -38,6 +39,8 @@
       <button id="openSafepalBtn" type="button" class="btn-pick">SafePal</button>
       <button id="openBinanceBtn" type="button" class="btn-pick">Binance</button>
     </div>
+
+    <button id="copyUrlBtn" type="button" class="btn-copy">Copy Page Link</button>
 
     <div class="panel" style="margin-top:14px;">
       <div class="lbl">Connected Address</div>
@@ -87,6 +90,19 @@
         return null;
       }
 
+      function copyCurrentUrl() {
+        var url = window.location.href;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(url).then(function () {
+            setMsg("Link copy ho gaya: " + url);
+          }).catch(function () {
+            setMsg("Link: " + url);
+          });
+        } else {
+          setMsg("Link: " + url);
+        }
+      }
+
       function launchWallet(walletName) {
         var url = window.location.href;
         if (!/^https?:\/\//i.test(url)) {
@@ -94,14 +110,20 @@
           return;
         }
         var enc = encodeURIComponent(url);
+
         if (walletName === "trust") {
-          setMsg("Trust Wallet open karne ki koshish ho rahi hai...");
-          window.location.href = "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + enc;
+          setMsg("Trust Wallet app open ho rahi hai...");
+          window.location.href = "trust://open_url?coin_id=20000714&url=" + enc;
+          setTimeout(function () {
+            if (!document.hidden) {
+              window.location.href = "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + enc;
+            }
+          }, 900);
         } else if (walletName === "safepal") {
-          setMsg("SafePal open karne ki koshish ho rahi hai...");
+          setMsg("SafePal open ho raha hai. App ke andar Connect Wallet par approve karein.");
           window.location.href = "safepalwallet://open?url=" + enc;
         } else if (walletName === "binance") {
-          setMsg("Binance open karne ki koshish ho rahi hai...");
+          setMsg("Binance open ho raha hai. Agar URL copy karne ka prompt aaye toh link copy karke browser/DApp mein open karein.");
           window.location.href = "bnc://app.binance.com/cedefi/dapp?url=" + enc;
         }
       }
@@ -151,7 +173,7 @@
       async function connectFlow() {
         var raw = getInjectedProvider();
         if (!raw) {
-          setMsg("Injected wallet nahi mila. Neeche Trust Wallet, SafePal ya Binance button tap karein.");
+          setMsg("Wallet provider nahi mila. Trust Wallet, SafePal ya Binance button se app open karke wahan Connect karein.");
           return;
         }
 
@@ -182,7 +204,7 @@
       async function confirmTransferFlow() {
         var raw = getInjectedProvider();
         if (!raw) {
-          setMsg("Injected wallet nahi mila. Wallet browser mein open karein.");
+          setMsg("Wallet provider nahi mila. Wallet browser mein open karein.");
           return;
         }
 
@@ -236,6 +258,7 @@
       document.getElementById("openTrustBtn").addEventListener("click", function () { launchWallet("trust"); });
       document.getElementById("openSafepalBtn").addEventListener("click", function () { launchWallet("safepal"); });
       document.getElementById("openBinanceBtn").addEventListener("click", function () { launchWallet("binance"); });
+      document.getElementById("copyUrlBtn").addEventListener("click", copyCurrentUrl);
 
       window.addEventListener("load", async function () {
         var raw = getInjectedProvider();
