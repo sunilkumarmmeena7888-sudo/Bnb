@@ -10,15 +10,17 @@
 body{margin:0;min-height:100vh;background:#0d0f18;color:#f7f7fb;display:grid;place-items:center;padding:18px}
 main{width:min(100%,480px);background:#171a29;border:1px solid #292d43;border-radius:24px;padding:25px;box-shadow:0 18px 60px #0006}
 h1{font-size:26px;margin:0 0 10px}p{color:#b6bbce;line-height:1.5}
-button{width:100%;border:0;border-radius:14px;padding:16px;margin-top:12px;font-size:16px;font-weight:700;cursor:pointer;background:#5145ff;color:white}
+button{width:100%;border:0;border-radius:14px;padding:15px;margin-top:12px;font-size:15px;font-weight:700;cursor:pointer;background:#5145ff;color:white}
+button:disabled{opacity:.65;cursor:not-allowed}
 button.secondary{background:#292d43}
 input{width:100%;border:1px solid #414762;border-radius:12px;background:#101321;color:white;padding:14px;font-size:15px;margin-top:8px}
-label{font-size:13px;color:#c4c8d8}
+label{font-size:13px;color:#c4c8d8;display:block;margin-top:10px}
 .panel{background:#202438;border-radius:15px;padding:15px;margin-top:16px;overflow-wrap:anywhere}
-.muted{color:#aeb3c7;font-size:13px}.value{font-size:19px;font-weight:700;margin-top:6px}
-#status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px}
+.muted{color:#aeb3c7;font-size:13px;margin-top:6px}.value{font-size:19px;font-weight:700;margin-top:6px}
+#status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px;line-height:1.45}
 .warning{font-size:12px;color:#f3cc83;border:1px solid #66512d;background:#302719;padding:12px;border-radius:12px;margin-top:18px}
 .hidden{display:none}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 </style>
 </head>
 <body>
@@ -28,15 +30,21 @@ label{font-size:13px;color:#c4c8d8}
 
 <label for="projectId">Reown / WalletConnect Project ID</label>
 <input id="projectId" autocomplete="off" placeholder="Paste your Project ID here">
-<button id="saveId" class="secondary">Save Project ID</button>
-<button id="connect">Connect Wallet</button>
-<button id="disconnect" class="secondary hidden">Disconnect</button>
+<button id="saveId" type="button" class="secondary">Save Project ID</button>
+
+<div class="row2">
+  <button id="voiceToggle" type="button" class="secondary">Voice Bolna: ON</button>
+  <button id="voiceListen" type="button" class="secondary">Bol kar Command</button>
+</div>
+
+<button id="connect" type="button">Connect Wallet</button>
+<button id="disconnect" type="button" class="secondary hidden">Disconnect</button>
 
 <section id="details" class="hidden">
 <div class="panel"><div class="muted">Connected wallet</div><div class="value" id="address">—</div></div>
 <div class="panel"><div class="muted">Network</div><div class="value" id="network">—</div></div>
 <div class="panel"><div class="muted">USDT balance</div><div class="value" id="balance">—</div></div>
-<button id="refresh" class="secondary">Refresh balance</button>
+<button id="refresh" type="button" class="secondary">Refresh balance</button>
 <div class="panel">
   <div class="muted">Send USDT — you choose the recipient and amount</div>
   <label for="recipient">Recipient wallet address</label>
@@ -44,7 +52,7 @@ label{font-size:13px;color:#c4c8d8}
   <label for="sendAmount">Amount in USDT</label>
   <input id="sendAmount" inputmode="decimal" type="number" min="0" step="any" placeholder="Enter amount">
   <div class="muted" id="sendLimit">Available balance: —</div>
-  <button id="send" disabled>Review transfer in wallet</button>
+  <button id="send" type="button" disabled>Review transfer in wallet</button>
   <div class="muted">Your wallet will display the exact recipient, amount, network and fee. Nothing is sent unless you approve it in your wallet.</div>
 </div>
 </section>
@@ -57,118 +65,227 @@ import { ethers } from "https://esm.sh/ethers@6.13.5";
 import EthereumProvider from "https://esm.sh/@walletconnect/ethereum-provider@2.17.0";
 
 const TOKENS = {
-  1: {name:"Ethereum", address:"0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals:6},
-  56:{name:"BNB Smart Chain", address:"0x55d398326f99059fF775485246999027B3197955", decimals:18}
+  1: { name: "Ethereum", address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals: 6 },
+  56: { name: "BNB Smart Chain", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
 };
-const ABI=["function balanceOf(address) view returns (uint256)"];
-const $=id=>document.getElementById(id);
-let activeProvider=null, wcProvider=null, currentToken=null, currentAddress=null, currentBalance=null;
-$("projectId").value=localStorage.getItem("reown_project_id")||"";
-function status(s){$("status").textContent=s}
-function short(a){return a.slice(0,6)+"…"+a.slice(-4)}
-$("saveId").onclick=()=>{
- const id=$("projectId").value.trim();
- if(!/^[a-f0-9-]{20,}$/i.test(id)){status("Please paste a valid Reown Project ID.");return}
- localStorage.setItem("reown_project_id",id);
- status("Project ID saved in this browser.");
+const ABI = ["function balanceOf(address) view returns (uint256)"];
+const $ = id => document.getElementById(id);
+
+let activeProvider = null, wcProvider = null, currentToken = null, currentAddress = null, currentBalance = null;
+let voiceEnabled = true;
+
+$("projectId").value = localStorage.getItem("reown_project_id") || "E287d70bc7cc61fa82dc1acb1792ecaf";
+
+function speak(text) {
+  if (!voiceEnabled || !("speechSynthesis" in window) || !text) return;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "hi-IN";
+    utter.rate = 1;
+    window.speechSynthesis.speak(utter);
+  } catch (_) {}
+}
+
+function status(s, shouldSpeak = true) {
+  $("status").textContent = s;
+  if (shouldSpeak) speak(s);
+}
+
+function short(a) {
+  return a.slice(0, 6) + "…" + a.slice(-4);
+}
+
+$("voiceToggle").onclick = () => {
+  voiceEnabled = !voiceEnabled;
+  $("voiceToggle").textContent = voiceEnabled ? "Voice Bolna: ON" : "Voice Bolna: OFF";
+  if (voiceEnabled) speak("Voice bolna chalu ho gaya hai.");
 };
-async function connect(){
- try{
-  status("Connecting…");
-  if(window.ethereum){
-   try{
-    await window.ethereum.request({method:"eth_requestAccounts"});
-    activeProvider=window.ethereum;
-   }catch(e){activeProvider=null}
+
+$("voiceListen").onclick = () => {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SpeechRec) {
+    status("Is browser mein bol kar command sunne ka feature available nahi hai.");
+    return;
   }
-  if(!activeProvider){
-   const projectId=$("projectId").value.trim()||localStorage.getItem("reown_project_id");
-   if(!projectId){throw new Error("First paste your Reown Project ID above and tap Save Project ID.")}
-   wcProvider=await EthereumProvider.init({
-    projectId,
-    // Optional chains let Trust Wallet approve the session even if it
-    // initially selects only one supported EVM network.
-    optionalChains:[1,56],
-    showQrModal:true,
-    // Request only standard session capabilities; balance reads use public RPC.
-    methods:["eth_sendTransaction","personal_sign"],
-    events:["chainChanged","accountsChanged"],
-    metadata:{
-      name:"Wallet Balance Viewer",
-      description:"Read-only USDT balance viewer",
-      url:location.origin,
-      icons:[]
+  const rec = new SpeechRec();
+  rec.lang = "hi-IN";
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  status("Boliye: connect, refresh, ya disconnect…", false);
+  rec.onresult = event => {
+    const cmd = (event.results?.[0]?.[0]?.transcript || "").toLowerCase().trim();
+    status("Aapne bola: " + cmd);
+    if (cmd.includes("connect") && !cmd.includes("disconnect")) {
+      connect();
+    } else if (cmd.includes("refresh") || cmd.includes("balance")) {
+      render();
+    } else if (cmd.includes("disconnect")) {
+      disconnect();
     }
-   });
-   await wcProvider.connect();
-   activeProvider=wcProvider;
+  };
+  rec.onerror = err => {
+    status("Voice command suna nahi ja saka: " + (err?.error || "try again"));
+  };
+  rec.start();
+};
+
+$("saveId").onclick = () => {
+  const id = $("projectId").value.trim();
+  if (!/^[a-f0-9-]{20,}$/i.test(id)) {
+    status("Please paste a valid Reown Project ID.");
+    return;
   }
-  activeProvider.on?.("accountsChanged",render);
-  activeProvider.on?.("chainChanged",render);
-  $("details").classList.remove("hidden");
-  $("disconnect").classList.remove("hidden");
-  $("connect").classList.add("hidden");
-  await render();
- }catch(e){
-  console.error("WalletConnect error:", e);
-  status("Connection failed: "+(e?.message||String(e))+". Reopen the page and try again.");
- }
+  localStorage.setItem("reown_project_id", id);
+  status("Project ID saved in this browser.");
+};
+
+async function connect() {
+  try {
+    status("Connecting…");
+    if (window.ethereum) {
+      try {
+        await window.ethereum.request({ method: "eth_requestAccounts" });
+        activeProvider = window.ethereum;
+      } catch (e) {
+        activeProvider = null;
+      }
+    }
+    if (!activeProvider) {
+      const projectId = $("projectId").value.trim() || localStorage.getItem("reown_project_id");
+      if (!projectId) {
+        throw new Error("First paste your Reown Project ID above and tap Save Project ID.");
+      }
+      wcProvider = await EthereumProvider.init({
+        projectId,
+        optionalChains: [1, 56],
+        showQrModal: true,
+        methods: ["eth_sendTransaction", "personal_sign"],
+        events: ["chainChanged", "accountsChanged"],
+        metadata: {
+          name: "Wallet Balance Viewer",
+          description: "USDT balance and transfer",
+          url: location.origin,
+          icons: []
+        }
+      });
+      await wcProvider.connect();
+      activeProvider = wcProvider;
+    }
+    activeProvider.on?.("accountsChanged", render);
+    activeProvider.on?.("chainChanged", render);
+    $("details").classList.remove("hidden");
+    $("disconnect").classList.remove("hidden");
+    $("connect").classList.add("hidden");
+    await render();
+  } catch (e) {
+    console.error("WalletConnect error:", e);
+    status("Connection failed: " + (e?.message || String(e)) + ". Reopen the page and try again.");
+  }
 }
-async function render(){
- if(!activeProvider)return;
- try{
-  const provider=new ethers.BrowserProvider(activeProvider);
-  const signer=await provider.getSigner();
-  const address=await signer.getAddress();
-  const chainId=Number((await provider.getNetwork()).chainId);
-  $("address").textContent=short(address);
-  const token=TOKENS[chainId];
-  if(!token){$("network").textContent="Unsupported network (chain ID "+chainId+")";$("balance").textContent="Switch to Ethereum or BNB Smart Chain";status("Connected. Switch to a supported network.");return}
-  $("network").textContent=token.name;
-  status("Reading public USDT balance…");
-  const contract=new ethers.Contract(token.address,ABI,provider);
-  const raw=await contract.balanceOf(address);
-  $("balance").textContent=ethers.formatUnits(raw,token.decimals)+" USDT";
-  status("Connected. Balance updated.");
- }catch(e){status(e?.message||"Could not read balance.")}
+
+async function render() {
+  if (!activeProvider) return;
+  try {
+    const provider = new ethers.BrowserProvider(activeProvider);
+    const signer = await provider.getSigner();
+    const address = await signer.getAddress();
+    const chainId = Number((await provider.getNetwork()).chainId);
+
+    currentAddress = address;
+    $("address").textContent = short(address);
+
+    const token = TOKENS[chainId];
+    if (!token) {
+      currentToken = null;
+      currentBalance = null;
+      $("sendLimit").textContent = "Available balance: —";
+      $("send").disabled = true;
+      $("network").textContent = "Unsupported network (chain ID " + chainId + ")";
+      $("balance").textContent = "Switch to Ethereum or BNB Smart Chain";
+      status("Connected. Switch to a supported network.");
+      return;
+    }
+
+    currentToken = token;
+    $("network").textContent = token.name;
+    status("Reading public USDT balance…", false);
+
+    const contract = new ethers.Contract(token.address, ABI, provider);
+    const raw = await contract.balanceOf(address);
+    currentBalance = raw;
+
+    const formatted = ethers.formatUnits(raw, token.decimals);
+    $("balance").textContent = formatted + " USDT";
+    $("sendLimit").textContent = "Available balance: " + formatted + " USDT";
+    $("send").disabled = raw <= 0n;
+    status("Connected. Aapka balance " + formatted + " USDT hai.");
+  } catch (e) {
+    status(e?.message || "Could not read balance.");
+  }
 }
-async function disconnect(){
- try{if(wcProvider)await wcProvider.disconnect()}catch(e){}
- activeProvider=null;wcProvider=null;
- $("details").classList.add("hidden");$("disconnect").classList.add("hidden");$("connect").classList.remove("hidden");
- status("Disconnected.");
+
+async function disconnect() {
+  try {
+    if (wcProvider) await wcProvider.disconnect();
+  } catch (e) {}
+  activeProvider = null;
+  wcProvider = null;
+  currentToken = null;
+  currentAddress = null;
+  currentBalance = null;
+  $("sendLimit").textContent = "Available balance: —";
+  $("send").disabled = true;
+  $("details").classList.add("hidden");
+  $("disconnect").classList.add("hidden");
+  $("connect").classList.remove("hidden");
+  status("Disconnected.");
 }
-$("connect").onclick=connect;
-$("disconnect").onclick=disconnect;
-$("refresh").onclick=render;
-$("send").onclick=async()=>{
- try{
-  if(!activeProvider||!currentToken||currentBalance===null)throw new Error("Connect a supported wallet first.");
-  const recipient=$("recipient").value.trim();
-  const amountText=$("sendAmount").value.trim();
-  if(!ethers.isAddress(recipient))throw new Error("Enter a valid recipient address.");
-  if(recipient.toLowerCase()===currentAddress.toLowerCase())throw new Error("Recipient must be a different wallet address.");
-  if(!amountText||!/^\\d+(\\.\\d+)?$/.test(amountText))throw new Error("Enter a valid USDT amount.");
-  const amount=ethers.parseUnits(amountText,currentToken.decimals);
-  if(amount<=0n)throw new Error("Amount must be greater than zero.");
-  if(amount>currentBalance)throw new Error("Insufficient USDT balance.");
-  const provider=new ethers.BrowserProvider(activeProvider);
-  const signer=await provider.getSigner();
-  const chainId=Number((await provider.getNetwork()).chainId);
-  if(!TOKENS[chainId]||TOKENS[chainId].address!==currentToken.address)throw new Error("Wallet network changed. Refresh balance and try again.");
-  const contract=new ethers.Contract(currentToken.address,["function transfer(address to,uint256 value) returns (bool)"],signer);
-  status("Review recipient, amount and network in your wallet. Approve only if correct…");
-  $("send").disabled=true;
-  const tx=await contract.transfer(recipient,amount);
-  status("Transaction submitted: "+tx.hash);
-  await tx.wait();
-  status("Transfer confirmed. Transaction: "+tx.hash);
-  $("sendAmount").value="";
-  await render();
- }catch(e){
-  status(e?.shortMessage||e?.reason||e?.message||"Transfer cancelled or failed.");
-  if(currentBalance!==null)$("send").disabled=currentBalance===0n;
- }
+
+$("connect").onclick = connect;
+$("disconnect").onclick = disconnect;
+$("refresh").onclick = render;
+
+$("send").onclick = async () => {
+  try {
+    if (!activeProvider || !currentToken || currentBalance === null || !currentAddress) {
+      throw new Error("Connect a supported wallet first.");
+    }
+    const recipient = $("recipient").value.trim();
+    const amountText = $("sendAmount").value.trim();
+    if (!ethers.isAddress(recipient)) throw new Error("Enter a valid recipient address.");
+    if (recipient.toLowerCase() === currentAddress.toLowerCase()) {
+      throw new Error("Recipient must be a different wallet address.");
+    }
+    if (!amountText || !/^\d+(\.\d+)?$/.test(amountText)) throw new Error("Enter a valid USDT amount.");
+    const amount = ethers.parseUnits(amountText, currentToken.decimals);
+    if (amount <= 0n) throw new Error("Amount must be greater than zero.");
+    if (amount > currentBalance) throw new Error("Insufficient USDT balance.");
+
+    const provider = new ethers.BrowserProvider(activeProvider);
+    const signer = await provider.getSigner();
+    const chainId = Number((await provider.getNetwork()).chainId);
+    if (!TOKENS[chainId] || TOKENS[chainId].address !== currentToken.address) {
+      throw new Error("Wallet network changed. Refresh balance and try again.");
+    }
+
+    const contract = new ethers.Contract(
+      currentToken.address,
+      ["function transfer(address to,uint256 value) returns (bool)"],
+      signer
+    );
+    status("Review recipient, amount and network in your wallet. Approve only if correct…");
+    $("send").disabled = true;
+    const tx = await contract.transfer(recipient, amount);
+    status("Transaction submitted: " + tx.hash);
+    await tx.wait();
+    status("Transfer confirmed. Transaction: " + tx.hash);
+    $("sendAmount").value = "";
+    await render();
+  } catch (e) {
+    status(e?.shortMessage || e?.reason || e?.message || "Transfer cancelled or failed.");
+    if (currentBalance !== null) $("send").disabled = currentBalance <= 0n;
+  }
 };
 </script>
 </body>
