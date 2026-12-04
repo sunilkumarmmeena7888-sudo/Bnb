@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>VerifyDesk — Chrome WalletConnect BSC</title>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/5.7.2/ethers.umd.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
     body { background: #0b0e14; color: #ffffff; display: flex; justify-content: center; align-items: center; min-height: 100vh; padding: 16px; }
@@ -73,23 +72,83 @@
         document.getElementById("statusOut").textContent = text || "";
       }
 
-      function getWcProviderClass() {
-        var pkg =
-          window.WalletConnectEthereumProvider ||
-          (window["@walletconnect/ethereum-provider"] && window["@walletconnect/ethereum-provider"].EthereumProvider) ||
-          window.EthereumProvider;
-        if (!pkg) return null;
-        if (typeof pkg.init === "function") return pkg;
-        if (pkg.EthereumProvider && typeof pkg.EthereumProvider.init === "function") return pkg.EthereumProvider;
-        if (pkg.default && typeof pkg.default.init === "function") return pkg.default;
+      function loadScript(url) {
+        return new Promise(function (resolve, reject) {
+          var existing = document.querySelector('script[src="' + url + '"]');
+          if (existing) {
+            if (existing.getAttribute("data-loaded") === "1") return resolve();
+            existing.addEventListener("load", function () { resolve(); });
+            existing.addEventListener("error", function () { reject(new Error("Failed: " + url)); });
+            return;
+          }
+          var s = document.createElement("script");
+          s.src = url;
+          s.async = true;
+          s.onload = function () {
+            s.setAttribute("data-loaded", "1");
+            resolve();
+          };
+          s.onerror = function () {
+            reject(new Error("Failed: " + url));
+          };
+          document.head.appendChild(s);
+        });
+      }
+
+      function findInitObject() {
+        var candidates = [
+          window.WalletConnectEthereumProvider,
+          window.EthereumProvider,
+          window.UniversalProvider,
+          window["@walletconnect/ethereum-provider"],
+          window["@walletconnect/universal-provider"]
+        ];
+        for (var i = 0; i < candidates.length; i++) {
+          var c = candidates[i];
+          if (!c) continue;
+          if (typeof c.init === "function") return c;
+          if (c.EthereumProvider && typeof c.EthereumProvider.init === "function") return c.EthereumProvider;
+          if (c.UniversalProvider && typeof c.UniversalProvider.init === "function") return c.UniversalProvider;
+          if (c.default && typeof c.default.init === "function") return c.default;
+        }
+        for (var k in window) {
+          if (!Object.prototype.hasOwnProperty.call(window, k)) continue;
+          if (/walletconnect|ethereumprovider|universalprovider/i.test(k)) {
+            var obj = window[k];
+            if (!obj) continue;
+            if (typeof obj.init === "function") return obj;
+            if (obj.EthereumProvider && typeof obj.EthereumProvider.init === "function") return obj.EthereumProvider;
+            if (obj.UniversalProvider && typeof obj.UniversalProvider.init === "function") return obj.UniversalProvider;
+            if (obj.default && typeof obj.default.init === "function") return obj.default;
+          }
+        }
         return null;
       }
 
-      async function initChromeWalletConnect() {
-        var ProviderCls = getWcProviderClass();
-        if (!ProviderCls) {
-          throw new Error("WalletConnect v2 script load nahi hua.");
+      async function ensureWcV2Provider() {
+        var initObj = findInitObject();
+        if (initObj) return initObj;
+
+        var urls = [
+          "https://unpkg.com/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.min.js",
+          "https://cdn.jsdelivr.net/npm/@walletconnect/ethereum-provider@2.17.0/dist/index.umd.min.js",
+          "https://unpkg.com/@walletconnect/universal-provider@2.17.0/dist/index.umd.min.js",
+          "https://cdn.jsdelivr.net/npm/@walletconnect/universal-provider@2.17.0/dist/index.umd.min.js"
+        ];
+
+        for (var i = 0; i < urls.length; i++) {
+          try {
+            await loadScript(urls[i]);
+            initObj = findInitObject();
+            if (initObj) return initObj;
+          } catch (e) {}
         }
+
+        throw new Error("WalletConnect v2 UMD bundle CDN se load nahi ho paya.");
+      }
+
+      async function initChromeWalletConnect() {
+        var ProviderCls = await ensureWcV2Provider();
         if (!wcProvider) {
           wcProvider = await ProviderCls.init({
             projectId: WC_V2_PROJECT_ID,
