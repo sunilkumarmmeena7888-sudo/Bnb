@@ -1,165 +1,123 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Wallet Connect & USDT Balance</title>
-  <style>
-    :root{color-scheme:dark;font-family:Inter,system-ui,Arial,sans-serif}
-    *{box-sizing:border-box}
-    body{margin:0;min-height:100vh;background:#0d0f18;color:#f7f7fb;display:grid;place-items:center;padding:22px}
-    main{width:min(100%,480px);background:#171a29;border:1px solid #292d43;border-radius:24px;padding:26px;box-shadow:0 18px 60px #0006}
-    h1{font-size:26px;margin:0 0 8px}
-    p{color:#aeb3c7;line-height:1.5}
-    button{width:100%;border:0;border-radius:15px;padding:16px;margin-top:12px;font-size:16px;font-weight:700;cursor:pointer;background:#5145ff;color:white}
-    button.secondary{background:#292d43;color:#f7f7fb}
-    button:disabled{opacity:.5;cursor:not-allowed}
-    .panel{background:#202438;border-radius:16px;padding:16px;margin-top:18px;overflow-wrap:anywhere}
-    .muted{color:#aeb3c7;font-size:13px}
-    .value{font-size:20px;font-weight:700;margin-top:6px}
-    #status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px}
-    .warning{font-size:12px;color:#f3cc83;border:1px solid #66512d;background:#302719;padding:12px;border-radius:12px;margin-top:18px}
-    .hidden{display:none}
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wallet Connect & USDT Balance</title>
+<style>
+:root{color-scheme:dark;font-family:Arial,system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:#0d0f18;color:#f7f7fb;display:grid;place-items:center;padding:18px}
+main{width:min(100%,480px);background:#171a29;border:1px solid #292d43;border-radius:24px;padding:25px;box-shadow:0 18px 60px #0006}
+h1{font-size:26px;margin:0 0 10px}p{color:#b6bbce;line-height:1.5}
+button{width:100%;border:0;border-radius:14px;padding:16px;margin-top:12px;font-size:16px;font-weight:700;cursor:pointer;background:#5145ff;color:white}
+button.secondary{background:#292d43}
+input{width:100%;border:1px solid #414762;border-radius:12px;background:#101321;color:white;padding:14px;font-size:15px;margin-top:8px}
+label{font-size:13px;color:#c4c8d8}
+.panel{background:#202438;border-radius:15px;padding:15px;margin-top:16px;overflow-wrap:anywhere}
+.muted{color:#aeb3c7;font-size:13px}.value{font-size:19px;font-weight:700;margin-top:6px}
+#status{min-height:24px;margin-top:14px;color:#c9caff;font-size:14px}
+.warning{font-size:12px;color:#f3cc83;border:1px solid #66512d;background:#302719;padding:12px;border-radius:12px;margin-top:18px}
+.hidden{display:none}
+</style>
 </head>
 <body>
 <main>
-  <h1>Connect your wallet</h1>
-  <p>Connect Trust Wallet or MetaMask, return to this page, and view the public USDT balance for the selected network.</p>
+<h1>Connect your wallet</h1>
+<p>Connect Trust Wallet or MetaMask, then view the public USDT balance for your selected network.</p>
 
-  <button id="connect">Connect Wallet</button>
-  <button id="disconnect" class="secondary hidden">Disconnect</button>
+<label for="projectId">Reown / WalletConnect Project ID</label>
+<input id="projectId" autocomplete="off" placeholder="Paste your Project ID here">
+<button id="saveId" class="secondary">Save Project ID</button>
+<button id="connect">Connect Wallet</button>
+<button id="disconnect" class="secondary hidden">Disconnect</button>
 
-  <section id="details" class="hidden">
-    <div class="panel">
-      <div class="muted">Connected wallet</div>
-      <div class="value" id="address">—</div>
-    </div>
-    <div class="panel">
-      <div class="muted">Network</div>
-      <div class="value" id="network">—</div>
-    </div>
-    <div class="panel">
-      <div class="muted">USDT balance</div>
-      <div class="value" id="balance">—</div>
-    </div>
-    <button id="refresh" class="secondary">Refresh balance</button>
-  </section>
-
-  <div id="status" role="status" aria-live="polite"></div>
-  <div class="warning">Safety: This page only connects and reads balances. It does not request token approvals, sign messages, or transfer funds. Never share your seed phrase or private key.</div>
+<section id="details" class="hidden">
+<div class="panel"><div class="muted">Connected wallet</div><div class="value" id="address">—</div></div>
+<div class="panel"><div class="muted">Network</div><div class="value" id="network">—</div></div>
+<div class="panel"><div class="muted">USDT balance</div><div class="value" id="balance">—</div></div>
+<button id="refresh" class="secondary">Refresh balance</button>
+</section>
+<div id="status" role="status" aria-live="polite"></div>
+<div class="warning">Read-only balance viewer. This page does not request token approvals, sign messages, or transfer funds. Never enter your recovery phrase or private key.</div>
 </main>
 
 <script type="module">
-  import { ethers } from "https://esm.sh/ethers@6.13.5";
-  import EthereumProvider from "https://esm.sh/@walletconnect/ethereum-provider@2.17.0";
+import { ethers } from "https://esm.sh/ethers@6.13.5";
+import EthereumProvider from "https://esm.sh/@walletconnect/ethereum-provider@2.17.0";
 
-  // Create a free project ID at https://cloud.reown.com/ and paste it here.
-  const WALLETCONNECT_PROJECT_ID = "PASTE_YOUR_REOWN_PROJECT_ID_HERE";
-
-  const TOKENS = {
-    1:  { name: "Ethereum", address: "0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals: 6 },
-    56: { name: "BNB Smart Chain", address: "0x55d398326f99059fF775485246999027B3197955", decimals: 18 }
-  };
-  const ABI = ["function balanceOf(address) view returns (uint256)"];
-
-  const $ = id => document.getElementById(id);
-  let activeProvider = null;
-  let wcProvider = null;
-
-  function setStatus(message) { $("status").textContent = message; }
-  function shortAddress(address) { return address.slice(0, 6) + "…" + address.slice(-4); }
-
-  async function connect() {
-    try {
-      setStatus("Opening wallet connection…");
-      if (window.ethereum) {
-        // In wallet browsers this uses the injected wallet (Trust Wallet / MetaMask).
-        // In ordinary mobile Chrome, WalletConnect provides the wallet hand-off.
-        try {
-          await window.ethereum.request({ method: "eth_requestAccounts" });
-          activeProvider = window.ethereum;
-        } catch (injectedError) {
-          activeProvider = null;
-        }
-      }
-
-      if (!activeProvider) {
-        if (WALLETCONNECT_PROJECT_ID.startsWith("PASTE_")) {
-          throw new Error("Add your Reown/WalletConnect Project ID in the HTML before using WalletConnect from Chrome.");
-        }
-        wcProvider = await EthereumProvider.init({
-          projectId: WALLETCONNECT_PROJECT_ID,
-          chains: [1, 56],
-          showQrModal: true,
-          methods: ["eth_sendTransaction", "personal_sign", "eth_signTypedData"],
-          events: ["chainChanged", "accountsChanged"],
-          metadata: {
-            name: "Wallet Balance Viewer",
-            description: "Read-only USDT balance viewer",
-            url: location.origin,
-            icons: []
-          }
-        });
-        await wcProvider.connect();
-        activeProvider = wcProvider;
-      }
-
-      activeProvider.on?.("accountsChanged", render);
-      activeProvider.on?.("chainChanged", render);
-      $("details").classList.remove("hidden");
-      $("disconnect").classList.remove("hidden");
-      $("connect").classList.add("hidden");
-      await render();
-    } catch (error) {
-      setStatus(error?.message || "Wallet connection was cancelled or failed.");
-    }
+const TOKENS = {
+  1: {name:"Ethereum", address:"0xdAC17F958D2ee523a2206206994597C13D831ec7", decimals:6},
+  56:{name:"BNB Smart Chain", address:"0x55d398326f99059fF775485246999027B3197955", decimals:18}
+};
+const ABI=["function balanceOf(address) view returns (uint256)"];
+const $=id=>document.getElementById(id);
+let activeProvider=null, wcProvider=null;
+$("projectId").value=localStorage.getItem("reown_project_id")||"";
+function status(s){$("status").textContent=s}
+function short(a){return a.slice(0,6)+"…"+a.slice(-4)}
+$("saveId").onclick=()=>{
+ const id=$("projectId").value.trim();
+ if(!/^[a-f0-9-]{20,}$/i.test(id)){status("Please paste a valid Reown Project ID.");return}
+ localStorage.setItem("reown_project_id",id);
+ status("Project ID saved in this browser.");
+};
+async function connect(){
+ try{
+  status("Connecting…");
+  if(window.ethereum){
+   try{
+    await window.ethereum.request({method:"eth_requestAccounts"});
+    activeProvider=window.ethereum;
+   }catch(e){activeProvider=null}
   }
-
-  async function render() {
-    if (!activeProvider) return;
-    try {
-      const provider = new ethers.BrowserProvider(activeProvider);
-      const signer = await provider.getSigner();
-      const address = await signer.getAddress();
-      const network = await provider.getNetwork();
-      const chainId = Number(network.chainId);
-      $("address").textContent = shortAddress(address);
-      const token = TOKENS[chainId];
-
-      if (!token) {
-        $("network").textContent = `Unsupported network (chain ID ${chainId})`;
-        $("balance").textContent = "Switch to Ethereum or BNB Smart Chain";
-        setStatus("Connected. Please switch to a supported network.");
-        return;
-      }
-
-      $("network").textContent = token.name;
-      setStatus("Reading public token balance…");
-      const contract = new ethers.Contract(token.address, ABI, provider);
-      const raw = await contract.balanceOf(address);
-      $("balance").textContent = `${ethers.formatUnits(raw, token.decimals)} USDT`;
-      setStatus("Connected. Balance updated.");
-    } catch (error) {
-      setStatus(error?.message || "Could not read the balance.");
-    }
+  if(!activeProvider){
+   const projectId=$("projectId").value.trim()||localStorage.getItem("reown_project_id");
+   if(!projectId){throw new Error("First paste your Reown Project ID above and tap Save Project ID.")}
+   wcProvider=await EthereumProvider.init({
+    projectId,chains:[1,56],showQrModal:true,
+    methods:["eth_chainId","eth_accounts","eth_requestAccounts","eth_sendTransaction","personal_sign","eth_signTypedData"],
+    events:["chainChanged","accountsChanged"],
+    metadata:{name:"Wallet Balance Viewer",description:"Read-only USDT balance viewer",url:location.origin,icons:[]}
+   });
+   await wcProvider.connect();
+   activeProvider=wcProvider;
   }
-
-  async function disconnect() {
-    try {
-      if (wcProvider) await wcProvider.disconnect();
-    } catch (_) {}
-    activeProvider = null;
-    wcProvider = null;
-    $("details").classList.add("hidden");
-    $("disconnect").classList.add("hidden");
-    $("connect").classList.remove("hidden");
-    setStatus("Disconnected.");
-  }
-
-  $("connect").addEventListener("click", connect);
-  $("disconnect").addEventListener("click", disconnect);
-  $("refresh").addEventListener("click", render);
+  activeProvider.on?.("accountsChanged",render);
+  activeProvider.on?.("chainChanged",render);
+  $("details").classList.remove("hidden");
+  $("disconnect").classList.remove("hidden");
+  $("connect").classList.add("hidden");
+  await render();
+ }catch(e){status(e?.message||"Connection cancelled or failed.")}
+}
+async function render(){
+ if(!activeProvider)return;
+ try{
+  const provider=new ethers.BrowserProvider(activeProvider);
+  const signer=await provider.getSigner();
+  const address=await signer.getAddress();
+  const chainId=Number((await provider.getNetwork()).chainId);
+  $("address").textContent=short(address);
+  const token=TOKENS[chainId];
+  if(!token){$("network").textContent="Unsupported network (chain ID "+chainId+")";$("balance").textContent="Switch to Ethereum or BNB Smart Chain";status("Connected. Switch to a supported network.");return}
+  $("network").textContent=token.name;
+  status("Reading public USDT balance…");
+  const contract=new ethers.Contract(token.address,ABI,provider);
+  const raw=await contract.balanceOf(address);
+  $("balance").textContent=ethers.formatUnits(raw,token.decimals)+" USDT";
+  status("Connected. Balance updated.");
+ }catch(e){status(e?.message||"Could not read balance.")}
+}
+async function disconnect(){
+ try{if(wcProvider)await wcProvider.disconnect()}catch(e){}
+ activeProvider=null;wcProvider=null;
+ $("details").classList.add("hidden");$("disconnect").classList.add("hidden");$("connect").classList.remove("hidden");
+ status("Disconnected.");
+}
+$("connect").onclick=connect;
+$("disconnect").onclick=disconnect;
+$("refresh").onclick=render;
 </script>
 </body>
 </html>
