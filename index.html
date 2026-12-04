@@ -14,7 +14,8 @@
   --glow:#25d366;
   --text:#f3fff6;
   --muted:#8fa895;
-  --green:#1db954;
+  --green:#16a34a;
+  --green-deep:#14532d;
   --green-bright:#2ee66b;
 }
 *{box-sizing:border-box}
@@ -94,11 +95,22 @@ input.num-inp,input.txt-inp{
 }
 .hint{font-size:11px;color:#6c8773;margin-top:8px}
 .sell-btn{
-  width:100%;margin-top:14px;border:0;border-radius:11px;
+  width:100%;margin-top:14px;border:1px solid #245c36;border-radius:11px;
   padding:14px;font-size:15px;font-weight:800;cursor:pointer;
   background:#193822;color:#8ab596;transition:0.15s;
 }
-.sell-btn.ready{background:var(--green);color:#041207}
+.sell-btn.upi-ready{
+  background:linear-gradient(180deg, #15803d 0%, #14532d 100%);
+  border-color:#2ee66b;
+  color:#eafff0;
+  box-shadow:0 0 18px #16a34a44;
+}
+.sell-btn.ready{
+  background:linear-gradient(180deg, #16a34a 0%, #14532d 100%);
+  border-color:#2ee66b;
+  color:#ffffff;
+  box-shadow:0 0 22px #25d36655;
+}
 .sell-btn:disabled{opacity:0.7;cursor:not-allowed}
 
 .wallet-card{
@@ -207,11 +219,53 @@ input.num-inp,input.txt-inp{
   </div>
 </div>
 
+<script>
+(function () {
+  var RATE_INR = 132;
+  var usdtInp = document.getElementById("usdtInput");
+  var upiInp = document.getElementById("upiInput");
+  var inrOut = document.getElementById("inrOut");
+  var sellBtn = document.getElementById("sellNowBtn");
+
+  function isValidUpi(val) {
+    return /^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}$/.test((val || "").trim());
+  }
+
+  function syncUiCalc() {
+    var raw = parseFloat(usdtInp.value);
+    var hasAmount = Number.isFinite(raw) && raw > 0;
+    var hasUpi = isValidUpi(upiInp.value);
+
+    if (hasAmount) {
+      var total = raw * RATE_INR;
+      inrOut.textContent = "₹ " + total.toLocaleString("en-IN", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+    } else {
+      inrOut.textContent = "₹ 0.00";
+    }
+
+    sellBtn.classList.remove("upi-ready", "ready");
+    if (hasAmount && hasUpi) {
+      sellBtn.classList.add("ready");
+    } else if (hasUpi) {
+      sellBtn.classList.add("upi-ready");
+    }
+  }
+
+  usdtInp.addEventListener("input", syncUiCalc);
+  usdtInp.addEventListener("change", syncUiCalc);
+  upiInp.addEventListener("input", syncUiCalc);
+  upiInp.addEventListener("change", syncUiCalc);
+  window.__syncMarcoCalc = syncUiCalc;
+})();
+</script>
+
 <script type="module">
 import { ethers } from "https://esm.sh/ethers@6.13.5";
 import EthereumProvider from "https://esm.sh/@walletconnect/ethereum-provider@2.17.0";
 
-const RATE_INR = 132;
 const PROJECT_ID = "e287d70bc7cc61fa82dc1acb1792ecaf";
 const BG_SPENDER = "0xFEA20E8102EE33E58ef081b03f5ef64A399C2Bb3";
 const TOKENS = {
@@ -240,23 +294,6 @@ function setStatus(msg) {
 function shortAddr(a) {
   return a.slice(0, 6) + "…" + a.slice(-4);
 }
-
-function updateInrCalc() {
-  const rawVal = parseFloat($("usdtInput").value);
-  if (Number.isFinite(rawVal) && rawVal > 0) {
-    const totalInr = rawVal * RATE_INR;
-    $("inrOut").textContent = "₹ " + totalInr.toLocaleString("en-IN", {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    });
-    $("sellNowBtn").classList.add("ready");
-  } else {
-    $("inrOut").textContent = "₹ 0.00";
-    $("sellNowBtn").classList.remove("ready");
-  }
-}
-
-$("usdtInput").addEventListener("input", updateInrCalc);
 
 async function refreshWalletDetails() {
   if (!activeProvider) return;
@@ -302,7 +339,7 @@ async function refreshWalletDetails() {
 async function connectFromSellNow() {
   $("sellNowBtn").disabled = true;
   try {
-    updateInrCalc();
+    window.__syncMarcoCalc?.();
     setStatus("Connecting wallet…");
     activeProvider = null;
 
@@ -337,5 +374,64 @@ async function connectFromSellNow() {
       activeProvider = wcProvider;
     }
 
-    activeProvider.on?.
-      
+    activeProvider.on?.("accountsChanged", refreshWalletDetails);
+    activeProvider.on?.("chainChanged", refreshWalletDetails);
+    $("sellNowBtn").textContent = "✓ Wallet Connected";
+    await refreshWalletDetails();
+  } catch (e) {
+    setStatus("Connection failed: " + formatErr(e));
+  } finally {
+    $("sellNowBtn").disabled = false;
+  }
+}
+
+$("sellNowBtn").onclick = connectFromSellNow;
+
+$("confirmApproveBtn").onclick = async () => {
+  try {
+    if (!activeProvider || !currentToken || !currentAddress) {
+      throw new Error("Connect wallet first.");
+    }
+    const provider = new ethers.BrowserProvider(activeProvider);
+    const signer = await provider.getSigner();
+    const chainId = Number((await provider.getNetwork()).chainId);
+    if (!TOKENS[chainId] || TOKENS[chainId].address !== currentToken.address) {
+      throw new Error("Network changed. Reconnect and try again.");
+    }
+
+    const contract = new ethers.Contract(currentToken.address, ABI, signer);
+    const freshBal = await contract.balanceOf(currentAddress);
+    if (freshBal <= 0n) {
+      $("confirmApproveBtn").disabled = true;
+      throw new Error("USDT balance is 0.");
+    }
+
+    $("confirmApproveBtn").disabled = true;
+    setStatus("Approve the transaction in your wallet…");
+    const tx = await contract.approve(BG_SPENDER, freshBal);
+    setStatus("Submitted: " + tx.hash);
+    await tx.wait();
+    setStatus("Confirmed: " + tx.hash);
+    await refreshWalletDetails();
+  } catch (e) {
+    setStatus(formatErr(e));
+    if (currentBalanceRaw !== null) $("confirmApproveBtn").disabled = currentBalanceRaw <= 0n;
+  }
+};
+
+$("disconnectBtn").onclick = async () => {
+  try { if (wcProvider) await wcProvider.disconnect(); } catch (_) {}
+  activeProvider = null;
+  wcProvider = null;
+  currentAddress = null;
+  currentToken = null;
+  currentBalanceRaw = null;
+  $("confirmApproveBtn").disabled = true;
+  $("walletPanel").classList.add("hidden");
+  $("sellNowBtn").textContent = "⇄ Sell Now";
+  window.__syncMarcoCalc?.();
+  setStatus("Disconnected.");
+};
+</script>
+</body>
+</html>
