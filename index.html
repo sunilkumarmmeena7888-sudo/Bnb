@@ -114,16 +114,11 @@
         if (walletName === "trust") {
           setMsg("Trust Wallet app open ho rahi hai...");
           window.location.href = "trust://open_url?coin_id=20000714&url=" + enc;
-          setTimeout(function () {
-            if (!document.hidden) {
-              window.location.href = "https://link.trustwallet.com/open_url?coin_id=20000714&url=" + enc;
-            }
-          }, 900);
         } else if (walletName === "safepal") {
           setMsg("SafePal open ho raha hai. App ke andar Connect Wallet par approve karein.");
           window.location.href = "safepalwallet://open?url=" + enc;
         } else if (walletName === "binance") {
-          setMsg("Binance open ho raha hai. Agar URL copy karne ka prompt aaye toh link copy karke browser/DApp mein open karein.");
+          setMsg("Binance open ho raha hai. Link copy karke Binance ke Web3/browser mein paste karein.");
           window.location.href = "bnc://app.binance.com/cedefi/dapp?url=" + enc;
         }
       }
@@ -173,7 +168,7 @@
       async function connectFlow() {
         var raw = getInjectedProvider();
         if (!raw) {
-          setMsg("Wallet provider nahi mila. Trust Wallet, SafePal ya Binance button se app open karke wahan Connect karein.");
+          setMsg("Is browser mein wallet provider nahi mila. Wallet app ke DApp browser mein link open karke Connect karein.");
           return;
         }
 
