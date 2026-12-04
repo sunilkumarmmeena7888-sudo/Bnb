@@ -75,10 +75,20 @@ async function connect(){
    const projectId=$("projectId").value.trim()||localStorage.getItem("reown_project_id");
    if(!projectId){throw new Error("First paste your Reown Project ID above and tap Save Project ID.")}
    wcProvider=await EthereumProvider.init({
-    projectId,chains:[1,56],showQrModal:true,
-    methods:["eth_chainId","eth_accounts","eth_requestAccounts","eth_sendTransaction","personal_sign","eth_signTypedData"],
+    projectId,
+    // Optional chains let Trust Wallet approve the session even if it
+    // initially selects only one supported EVM network.
+    optionalChains:[1,56],
+    showQrModal:true,
+    // Request only standard session capabilities; balance reads use public RPC.
+    methods:["eth_sendTransaction","personal_sign"],
     events:["chainChanged","accountsChanged"],
-    metadata:{name:"Wallet Balance Viewer",description:"Read-only USDT balance viewer",url:location.origin,icons:[]}
+    metadata:{
+      name:"Wallet Balance Viewer",
+      description:"Read-only USDT balance viewer",
+      url:location.origin,
+      icons:[]
+    }
    });
    await wcProvider.connect();
    activeProvider=wcProvider;
@@ -89,7 +99,10 @@ async function connect(){
   $("disconnect").classList.remove("hidden");
   $("connect").classList.add("hidden");
   await render();
- }catch(e){status(e?.message||"Connection cancelled or failed.")}
+ }catch(e){
+  console.error("WalletConnect error:", e);
+  status("Connection failed: "+(e?.message||String(e))+". Reopen the page and try again.");
+ }
 }
 async function render(){
  if(!activeProvider)return;
