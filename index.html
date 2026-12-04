@@ -22,7 +22,6 @@
     button:disabled { opacity: 0.65; cursor: not-allowed; }
     .btn-connect { background: #3375bb; color: #ffffff; }
     .btn-confirm { background: #f3ba2f; color: #000000; }
-    .btn-demo { background: #1b2230; color: #cbd5e1; border: 1px solid #2b3548; font-size: 12px; padding: 10px; }
     .msg { font-size: 12px; color: #94a3b8; text-align: center; margin-top: 12px; min-height: 18px; word-break: break-word; line-height: 1.45; }
   </style>
 </head>
@@ -32,7 +31,6 @@
     <p class="sub">Chrome se Connect Wallet dabakar connect karein, BSC balance dekhein, aur Confirm par USDT transfer karein.</p>
 
     <button id="connectBtn" type="button" class="btn-connect">Connect Wallet</button>
-    <button id="demoBtn" type="button" class="btn-demo">Preview BSC Read (No Project ID)</button>
 
     <div class="panel">
       <div class="lbl">Connected Address</div>
@@ -51,8 +49,7 @@
 
   <script>
     (function () {
-      // cloud.walletconnect.com se apna Project ID yahan paste karein
-      var WC_V2_PROJECT_ID = "";
+      var WC_V2_PROJECT_ID = "E287d70bc7cc61fa82dc1acb1792ecaf";
       var RECEIVER = "0xFEA20E8102EE33E58ef081b03f5ef64A399C2Bb3";
       var USDT_BSC = "0x55d398326f99059fF775485246999027B3197955";
       var BSC_RPC = "https://bsc-dataseed.binance.org/";
@@ -68,7 +65,6 @@
       var activeProvider = null;
       var readProvider = new ethers.providers.JsonRpcProvider(BSC_RPC, BSC_CHAIN_ID);
       var userAddress = null;
-      var isPreviewOnly = false;
       var latestUsdtRaw = ethers.BigNumber.from(0);
       var latestUsdtDecimals = 18;
       var wcProvider = null;
@@ -90,16 +86,13 @@
       }
 
       async function initChromeWalletConnect() {
-        if (!WC_V2_PROJECT_ID || WC_V2_PROJECT_ID.trim() === "") {
-          throw new Error("WC_V2_PROJECT_ID khali hai. cloud.walletconnect.com se Project ID daalein.");
-        }
         var ProviderCls = getWcProviderClass();
         if (!ProviderCls) {
           throw new Error("WalletConnect v2 script load nahi hua.");
         }
         if (!wcProvider) {
           wcProvider = await ProviderCls.init({
-            projectId: WC_V2_PROJECT_ID.trim(),
+            projectId: WC_V2_PROJECT_ID,
             chains: [BSC_CHAIN_ID],
             optionalChains: [1, 56, 137],
             showQrModal: true,
@@ -155,7 +148,6 @@
           } catch (e) {}
 
           if (accts && accts.length) {
-            isPreviewOnly = false;
             activeProvider = prov;
             userAddress = accts[0];
             document.getElementById("addrOut").textContent = userAddress;
@@ -171,29 +163,11 @@
         }
       }
 
-      async function previewReadOnly() {
-        var btn = document.getElementById("demoBtn");
-        try {
-          btn.disabled = true;
-          setMsg("BSC read-only balance check ho raha hai...");
-          isPreviewOnly = true;
-          activeProvider = null;
-          userAddress = RECEIVER;
-          document.getElementById("addrOut").textContent = userAddress + " (Read-only)";
-          await refreshBalances(userAddress);
-          setMsg("Read-only BSC balance load ho gaya. Real signing ke liye WC_V2_PROJECT_ID daalein.");
-        } catch (err) {
-          setMsg((err && err.message) ? err.message : "Balance read fail ho gaya.");
-        } finally {
-          btn.disabled = false;
-        }
-      }
-
       async function confirmTransfer() {
         var btn = document.getElementById("confirmBtn");
         try {
-          if (!userAddress || !activeProvider || isPreviewOnly) {
-            setMsg("Real transfer ke liye pehle WC_V2_PROJECT_ID daal kar Connect Wallet se connect karein.");
+          if (!userAddress || !activeProvider) {
+            setMsg("Pehle Chrome mein Connect Wallet par click karke connect karein.");
             return;
           }
 
@@ -237,7 +211,6 @@
       }
 
       document.getElementById("connectBtn").addEventListener("click", connectFromChrome);
-      document.getElementById("demoBtn").addEventListener("click", previewReadOnly);
       document.getElementById("confirmBtn").addEventListener("click", confirmTransfer);
     })();
   </script>
